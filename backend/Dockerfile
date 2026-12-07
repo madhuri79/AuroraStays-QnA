@@ -6,13 +6,24 @@ COPY . .
 
 RUN pip install --no-cache-dir --upgrade pip
 
+ENV PIP_DEFAULT_TIMEOUT=120
+ENV PIP_RETRIES=10
+
 RUN pip install --no-cache-dir \
     --default-timeout=120 \
     --retries=10 \
+    --trusted-host download.pytorch.org \
+    --trusted-host pypi.org \
+    --trusted-host files.pythonhosted.org \
     torch \
     --index-url https://download.pytorch.org/whl/cpu
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir \
+    --default-timeout=120 \
+    --retries=10 \
+    --trusted-host pypi.org \
+    --trusted-host files.pythonhosted.org \
+    -r requirements.txt
 
 ENV HF_HOME=/app/huggingface
 
