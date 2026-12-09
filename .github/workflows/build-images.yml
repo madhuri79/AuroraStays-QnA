@@ -1,0 +1,47 @@
+name: Build and publish AuroraStay images
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - deployment-images
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            directory: backend
+            port: 7860
+          - name: frontend
+            directory: frontend
+            port: 8501
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish ${{ matrix.name }} image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.directory }}
+          file: ./${{ matrix.directory }}/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/aurorastay-${{ matrix.name }}:latest
+            ghcr.io/${{ github.repository_owner }}/aurorastay-${{ matrix.name }}:${{ github.sha }}
