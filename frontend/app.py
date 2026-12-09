@@ -138,7 +138,7 @@ if st.button("Submit", type="primary"):
                     st.subheader("Relevant Chunks")
                     for i, chunk in enumerate(result["relevant_chunks"], start=1):
                         with st.expander(f"Chunk {i}"):
-                            st.write(chunk)
+                            st.code(chunk, language="text")
 
             else:
                 st.error(
