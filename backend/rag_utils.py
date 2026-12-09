@@ -45,14 +45,24 @@ def retrieve(query: str, k: int = 2, vectorstore=None) -> list[str]:
         property_terms = [
             term for term in query_terms
             if term.startswith("ash")
-            or term in {"brickell", "loop", "harbor", "union", "pike", "midtown"}
+            or term in {
+                "mia", "miami", "atl", "atlanta", "chi", "chicago",
+                "bos", "boston", "den", "denver", "sea", "seattle",
+                "brickell", "loop", "harbor", "union", "pike", "midtown",
+            }
         ]
         property_bonus = sum(term in text_terms for term in property_terms) / max(len(property_terms), 1)
+        property_phrase_bonus = sum(
+            phrase in text
+            for phrase in [
+                "ash-mia", "ash-atl", "ash-chi", "ash-bos", "ash-den", "ash-sea",
+            ]
+        )
         phrase_bonus = sum(
             phrase in text
             for phrase in ["quiet hours", "service animal", "advance purchase", "smoking or vaping"]
         )
-        return overlap + 0.35 * property_bonus + 0.15 * phrase_bonus
+        return overlap + 2.0 * property_bonus + 2.0 * property_phrase_bonus + 0.15 * phrase_bonus
 
     results = sorted(candidates, key=score, reverse=True)[:k]
     return [
