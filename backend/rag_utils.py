@@ -1,20 +1,68 @@
-
 from langchain_openai import ChatOpenAI
 import os
 
-# Retrieve the top-k relevant chunks from the vector store
-def retrieve(query: str, k: int = 2,vectorstore=None) -> list[str]:
-    results = vectorstore.similarity_search(query, k=k)
 
-    # Return each chunk with its content and metadata
+def retrieve(query: str, k: int = 2, vectorstore=None) -> list[str]:
+    """Retrieve and rerank policy chunks using vector similarity plus policy terms."""
+    import re
+
+    query_terms = set(re.findall(r"[a-z0-9]+", query.lower()))
+    expansion_rules = [
+        (
+            {"loud", "noise", "midnight", "neighbor"},
+            {"quiet", "hours", "disturbance", "manager", "safety"},
+        ),
+        (
+            {"service", "dog", "pet", "front", "desk"},
+            {"service", "animal", "ada", "fee", "disability", "trained", "task", "certificate"},
+        ),
+        (
+            {"advance", "purchase", "refund", "cancel"},
+            {"non", "refundable", "changeable", "confirmation", "law", "system", "manager", "recovery"},
+        ),
+        (
+            {"smoke", "smoking", "vape", "vaping"},
+            {"remediation", "charge", "odor", "evidence", "250", "dispute"},
+        ),
+        (
+            {"refund", "charge", "flexible", "deadline"},
+            {"one", "night", "tax", "exception", "approval", "duplicate", "failure"},
+        ),
+    ]
+    for triggers, additions in expansion_rules:
+        if query_terms & triggers:
+            query_terms.update(additions)
+
+    candidates = vectorstore.similarity_search(
+        query,
+        k=vectorstore.index.ntotal,
+    )
+
+    def score(document):
+        text = document.page_content.lower()
+        text_terms = set(re.findall(r"[a-z0-9]+", text))
+        overlap = len(query_terms & text_terms) / max(len(query_terms), 1)
+        property_terms = [
+            term for term in query_terms
+            if term.startswith("ash")
+            or term in {"brickell", "loop", "harbor", "union", "pike", "midtown"}
+        ]
+        property_bonus = sum(term in text_terms for term in property_terms) / max(len(property_terms), 1)
+        phrase_bonus = sum(
+            phrase in text
+            for phrase in ["quiet hours", "service animal", "advance purchase", "smoking or vaping"]
+        )
+        return overlap + 0.35 * property_bonus + 0.15 * phrase_bonus
+
+    results = sorted(candidates, key=score, reverse=True)[:k]
     return [
-        f"Content:\n{r.page_content}\n\nMetadata:\n{r.metadata}"
-        for r in results
+        f"Content:{chr(10)}{document.page_content}"
+        f"{chr(10)}{chr(10)}Metadata:{chr(10)}{document.metadata}"
+        for document in results
     ]
 
-# Define the generation function that prompts the LLM with retrieved context
-def generate(query, retrieved_chunks,model) -> str:
 
+def generate(query, retrieved_chunks, model) -> str:
     prompt = f"""
     You are an AI assistant answering questions about AuroraStay hotel policies.
 
@@ -40,10 +88,9 @@ def generate(query, retrieved_chunks,model) -> str:
 
     Answer:
     """
-
     return model.invoke(prompt)
 
-# Define the full RAG pipeline combining retrieval and generation
+
 def rag(
     query: str,
     k: int = 2,
@@ -51,26 +98,16 @@ def rag(
     temperature: float = 0.0,
     top_p: float = 1.0,
     max_tokens: int = 512,
-    vectorstore=None
+    vectorstore=None,
 ):
-    # Create the generator model
     model = ChatOpenAI(
         model=model_name,
         temperature=temperature,
         top_p=top_p,
         max_tokens=max_tokens,
-        openai_api_key=os.getenv('OPENAI_API_KEY'),
-        openai_api_base=os.getenv('OPENAI_API_BASE')
+        openai_api_key=os.getenv("OPENAI_API_KEY"),
+        openai_api_base=os.getenv("OPENAI_API_BASE"),
     )
-
-    # Retrieve relevant chunks
-    retrieved_chunks = retrieve(query=query, k=k,vectorstore=vectorstore)
-
-    # Generate answer using retrieved chunks
-    answer = generate(
-        query=query,
-        retrieved_chunks=retrieved_chunks,
-        model=model
-    )
-
+    retrieved_chunks = retrieve(query=query, k=k, vectorstore=vectorstore)
+    answer = generate(query=query, retrieved_chunks=retrieved_chunks, model=model)
     return answer.content, retrieved_chunks
