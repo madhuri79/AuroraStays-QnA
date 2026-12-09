@@ -1,13 +1,15 @@
 
 import streamlit as st
 import requests
+import os
 
 
 # ---------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------
 
-BACKEND_URL = "http://localhost:7860"
+# Use the backend service name in Docker, with localhost as the local fallback.
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:7860").rstrip("/")
 
 
 # ---------------------------------------------------------
@@ -81,7 +83,7 @@ response_type = st.radio(
 
 query = st.text_input(
     "Your question",
-    placeholder="e.g., What is the waiting period for hospitalization?"
+    placeholder="e.g., What is the pet fee at ASH-MIA Brickell?"
 )
 
 
